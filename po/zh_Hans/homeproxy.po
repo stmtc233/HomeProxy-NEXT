@@ -4359,3 +4359,31 @@ msgstr "核心未找到"
 #: htdocs/luci-static/resources/view/homeproxy/server.js
 msgid "Neither %s nor %s is installed on the system. Please install one of them to enable the proxy service."
 msgstr "系统中未检测到 %s 或 %s。请先安装其中一个软件包以启用代理服务。"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "valid regular expression"
+msgstr "有效的正则表达式"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "This node is left out by the keywords."
+msgstr "该节点已被关键词筛掉。"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Include keywords"
+msgstr "包含关键词"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node."
+msgstr "只保留名称匹配其中任一 POSIX 扩展正则表达式的节点；留空则保留全部节点。"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered."
+msgstr "对逐个勾选、按订阅或按全部节点选入的节点都生效，之后订阅更新新增的节点也同样筛选。路由节点、直连和阻断不参与筛选。"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Exclude keywords"
+msgstr "排除关键词"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Leave out the nodes whose name matches one of these POSIX extended regular expressions."
+msgstr "去掉名称匹配其中任一 POSIX 扩展正则表达式的节点。"

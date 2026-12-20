@@ -174,9 +174,38 @@ function expand_nodes(ctx, item) {
 	return nodes;
 }
 
+/* POSIX extended regexes from the form; an invalid one is skipped, not fatal */
+function compile_keywords(cfg, option) {
+	const patterns = [];
+	let keywords = cfg[option];
+	if (type(keywords) === 'string')
+		keywords = [keywords];
+
+	for (let keyword in (keywords || [])) {
+		try {
+			push(patterns, regexp(keyword));
+		} catch (e) {
+			warn(sprintf("homeproxy: %s '%s' skips the invalid keyword '%s'.\n", cfg.node, cfg['.name'], keyword));
+		}
+	}
+	return patterns;
+}
+
+/* null when the group keeps every node, else whether a node name stays */
+function keyword_filter(cfg) {
+	const include = compile_keywords(cfg, 'include_keywords'),
+	      exclude = compile_keywords(cfg, 'exclude_keywords');
+	if (!length(include) && !length(exclude))
+		return null;
+
+	const hit = (patterns, name) => length(filter(patterns, (p) => match(name, p))) > 0;
+	return (name) => (!length(include) || hit(include, name)) && !hit(exclude, name);
+}
+
 /*
  * The members of a group: nodes, whole subscriptions and all-nodes, plus
  * other routing nodes and the built-in outbounds where the group takes them.
+ * The keywords pick among the nodes by name, the other members stay.
  * Returns the member tags and the nodes that need an outbound of their own.
  */
 function resolve_members(ctx, cfg, items, with_routing) {
@@ -186,6 +215,7 @@ function resolve_members(ctx, cfg, items, with_routing) {
 		if (!~index(tags, tag))
 			push(tags, tag);
 	};
+	const keep = keyword_filter(cfg);
 
 	for (let item in (items || [])) {
 		if (item in BUILTIN_OUTBOUNDS) {
@@ -201,6 +231,8 @@ function resolve_members(ctx, cfg, items, with_routing) {
 		} else {
 			for (let node in expand_nodes(ctx, item)) {
 				if (~index(nodes, node))
+					continue;
+				if (keep && !keep(ctx.uci.get(uciconfig, node, 'label') || ''))
 					continue;
 				push(nodes, node);
 				add_tag(ctx.node_tag(node));
@@ -276,7 +308,7 @@ export function build(ctx) {
 		if (cfg.node === 'urltest') {
 			const members = resolve_members(ctx, cfg, cfg.urltest_nodes, false);
 			if (isEmpty(members.tags)) {
-				/* Deleted subscriptions must not break startup or fall back to direct. */
+				/* Deleted subscriptions or keywords matching nothing must not break startup or fall back to direct. */
 				push(outbounds, { type: 'selector', tag: ctx.node_tag(cfg['.name']), outbounds: ['block-out'] });
 				return;
 			}

@@ -52,6 +52,32 @@ function selectorLoops(uciconfig, section_id, members, seen) {
 	});
 }
 
+/* whether a node name passes the group's keywords; JS RegExp stands in for the POSIX regexes of the backend */
+function keywordsKeep(section, section_id, name) {
+	const hit = (list) => (list || []).some((k) => {
+		try {
+			return new RegExp(k).test(name);
+		} catch (e) {
+			return false;
+		}
+	});
+	const include = section.formvalue(section_id, 'include_keywords') || [];
+
+	return (!include.length || hit(include)) && !hit(section.formvalue(section_id, 'exclude_keywords'));
+}
+
+function validateKeyword(section_id, value) {
+	if (section_id && value) {
+		try {
+			new RegExp(value);
+		} catch (e) {
+			return _('Expecting: %s').format(_('valid regular expression'));
+		}
+	}
+
+	return true;
+}
+
 return baseclass.extend({
 	render(s, ctx) {
 		const { uciconfig, proxy_nodes, urltest_choices } = ctx;
@@ -243,6 +269,8 @@ return baseclass.extend({
 				if (!members.includes(value) && !(is_node && members.includes('all-nodes'))
 				    && !(node_gh && members.includes('sub_' + node_gh)))
 					return _('Expecting: %s').format(_('one of the selector nodes'));
+				if (is_node && !keywordsKeep(this.section, section_id, uci.get(uciconfig, value, 'label') || ''))
+					return _('This node is left out by the keywords.');
 			}
 
 			return true;
@@ -251,6 +279,22 @@ return baseclass.extend({
 
 		so = ss.option(form.Flag, 'selector_interrupt_exist_connections', _('Interrupt existing connections'),
 			_('Interrupt existing connections when the selected outbound has changed.'));
+		so.depends('node', 'selector');
+		so.modalonly = true;
+
+		so = ss.option(form.DynamicList, 'include_keywords', _('Include keywords'),
+			_('Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node.') +
+			'<br/>' +
+			_('Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered.'));
+		so.validate = validateKeyword;
+		so.depends('node', 'urltest');
+		so.depends('node', 'selector');
+		so.modalonly = true;
+
+		so = ss.option(form.DynamicList, 'exclude_keywords', _('Exclude keywords'),
+			_('Leave out the nodes whose name matches one of these POSIX extended regular expressions.'));
+		so.validate = validateKeyword;
+		so.depends('node', 'urltest');
 		so.depends('node', 'selector');
 		so.modalonly = true;
 	}

@@ -154,6 +154,10 @@ assert_group "client-sub: a subscription expands to its own nodes" auto outbound
 assert_group "client-sub: all-nodes expands to every node in order" all outbounds "$ALL_NODES"
 assert_group "client-sub: a selector takes all-nodes next to other members" pick outbounds "all,$ALL_NODES,direct-out"
 assert_group "client-sub: a node reached through all-nodes can be the default" pick default "http"
+assert_group "client-sub: include and exclude keywords pick nodes by name, an invalid one is skipped" kw outbounds "vless-reality-ws,socks"
+assert_group "client-sub: exclude keywords leave the other members alone" kw-pick outbounds "ss,all,direct-out"
+assert_group "client-sub: a default filtered out by the keywords is ignored" kw-pick default ""
+assert_group "client-sub: keywords matching nothing block the group" kw-none outbounds "block-out"
 
 run_case custom "$ROOT/tests/fixtures/generators/custom.uci" generate_client.uc sing-box-c.json
 run_case custom_no_default "$ROOT/tests/fixtures/generators/custom-no-default-outbound.uci" generate_client.uc sing-box-c.json

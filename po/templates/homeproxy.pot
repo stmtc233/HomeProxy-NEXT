@@ -4140,3 +4140,31 @@ msgstr ""
 #: htdocs/luci-static/resources/view/homeproxy/server.js
 msgid "Neither %s nor %s is installed on the system. Please install one of them to enable the proxy service."
 msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "valid regular expression"
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "This node is left out by the keywords."
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Include keywords"
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node."
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered."
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Exclude keywords"
+msgstr ""
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Leave out the nodes whose name matches one of these POSIX extended regular expressions."
+msgstr ""

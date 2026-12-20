@@ -910,6 +910,46 @@
 								"props": {
 									"modalonly": true
 								}
+							},
+							{
+								"kind": "DynamicList",
+								"name": "include_keywords",
+								"title": "Include keywords",
+								"description": "Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node.<br/>Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered.",
+								"depends": [
+									[
+										"node",
+										"urltest"
+									],
+									[
+										"node",
+										"selector"
+									]
+								],
+								"values": [],
+								"props": {
+									"modalonly": true
+								}
+							},
+							{
+								"kind": "DynamicList",
+								"name": "exclude_keywords",
+								"title": "Exclude keywords",
+								"description": "Leave out the nodes whose name matches one of these POSIX extended regular expressions.",
+								"depends": [
+									[
+										"node",
+										"urltest"
+									],
+									[
+										"node",
+										"selector"
+									]
+								],
+								"values": [],
+								"props": {
+									"modalonly": true
+								}
 							}
 						],
 						"subsection": null
