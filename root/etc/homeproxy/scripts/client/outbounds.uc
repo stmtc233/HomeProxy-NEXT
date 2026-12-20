@@ -203,12 +203,12 @@ function keyword_filter(cfg) {
 }
 
 /*
- * The members of a group: nodes, whole subscriptions and all-nodes, plus
- * other routing nodes and the built-in outbounds where the group takes them.
+ * The members of a group: nodes, whole subscriptions and all-nodes, other
+ * routing nodes, and the built-in outbounds where the group takes them.
  * The keywords pick among the nodes by name, the other members stay.
  * Returns the member tags and the nodes that need an outbound of their own.
  */
-function resolve_members(ctx, cfg, items, with_routing) {
+function resolve_members(ctx, cfg, items, with_builtin) {
 	const tags = [],
 	      nodes = [];
 	const add_tag = (tag) => {
@@ -219,11 +219,9 @@ function resolve_members(ctx, cfg, items, with_routing) {
 
 	for (let item in (items || [])) {
 		if (item in BUILTIN_OUTBOUNDS) {
-			if (with_routing)
+			if (with_builtin)
 				add_tag(item);
 		} else if (is_routing_node(ctx, item)) {
-			if (!with_routing)
-				continue;
 			if (ctx.uci.get(uciconfig, item, 'enabled') === '1')
 				add_tag(ctx.get_outbound(item));
 			else
@@ -250,18 +248,32 @@ function selector_member_tag(ctx, item) {
 	return is_routing_node(ctx, item) ? ctx.get_outbound(item) : ctx.node_tag(item);
 }
 
-/* sing-box check does not start the outbounds, so it lets a selector loop through */
-function check_selector_loop(ctx, name, path) {
+/* the routing nodes an enabled routing node goes through: group members, or the detour of a single node */
+function routing_node_edges(ctx, cfg) {
+	if (cfg?.['.type'] !== uciroutingnode || cfg.enabled !== '1')
+		return [];
+
+	let items;
+	if (cfg.node === 'urltest')
+		items = cfg.urltest_nodes;
+	else if (cfg.node === 'selector')
+		items = cfg.selector_nodes;
+	else
+		items = cfg.outbound;
+	if (type(items) === 'string')
+		items = [items];
+
+	return filter(items || [], (item) => ctx.uci.get(uciconfig, item, 'enabled') === '1' && is_routing_node(ctx, item));
+}
+
+/* sing-box check does not start the outbounds, so it lets a loop through */
+function check_routing_loop(ctx, name, path) {
 	if (name in path)
-		die(sprintf("Selector loop %s, please check your configuration.",
-			join(' -> ', map([...path, name], (n) => ctx.node_tag(n)))));
+		die(sprintf("Routing node loop %s, please check your configuration.",
+			join(' -> ', map([...path, name], (n) => ctx.uci.get(uciconfig, n, 'label') || n))));
 
-	const cfg = ctx.uci.get_all(uciconfig, name);
-	if (cfg?.['.type'] !== uciroutingnode || cfg.node !== 'selector' || cfg.enabled !== '1')
-		return;
-
-	for (let item in (cfg.selector_nodes || []))
-		check_selector_loop(ctx, item, [...path, name]);
+	for (let item in routing_node_edges(ctx, ctx.uci.get_all(uciconfig, name)))
+		check_routing_loop(ctx, item, [...path, name]);
 }
 
 /* a default outside the members would make sing-box refuse the selector */
@@ -305,6 +317,7 @@ export function build(ctx) {
 		if (cfg.enabled !== '1')
 			return;
 
+		check_routing_loop(ctx, cfg['.name'], []);
 		if (cfg.node === 'urltest') {
 			const members = resolve_members(ctx, cfg, cfg.urltest_nodes, false);
 			if (isEmpty(members.tags)) {
@@ -324,7 +337,6 @@ export function build(ctx) {
 			});
 			add_group_nodes(members.nodes);
 		} else if (cfg.node === 'selector') {
-			check_selector_loop(ctx, cfg['.name'], []);
 			const members = resolve_members(ctx, cfg, cfg.selector_nodes, true);
 			push(outbounds, {
 				type: 'selector',

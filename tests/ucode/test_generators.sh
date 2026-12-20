@@ -158,6 +158,7 @@ assert_group "client-sub: include and exclude keywords pick nodes by name, an in
 assert_group "client-sub: exclude keywords leave the other members alone" kw-pick outbounds "ss,all,direct-out"
 assert_group "client-sub: a default filtered out by the keywords is ignored" kw-pick default ""
 assert_group "client-sub: keywords matching nothing block the group" kw-none outbounds "block-out"
+assert_group "client-sub: a urltest tests enabled routing nodes next to nodes, not direct" nest outbounds "auto,pick,http"
 
 run_case custom "$ROOT/tests/fixtures/generators/custom.uci" generate_client.uc sing-box-c.json
 run_case custom_no_default "$ROOT/tests/fixtures/generators/custom-no-default-outbound.uci" generate_client.uc sing-box-c.json
@@ -204,7 +205,9 @@ assert_json "custom/labels: extra rule-set tags are kept verbatim" '"geosite"$'
 assert_json "custom/labels: a rule-set label clashing with an extra tag is suffixed" '"tag": "geosite #2"'
 
 run_case custom_selector_loop "$ROOT/tests/fixtures/generators/custom-selector-loop.uci" generate_client.uc sing-box-c.json "" \
-	"Selector loop sel-a -> sel-b -> sel-a"
+	"Routing node loop sel-a -> sel-b -> sel-a"
+run_case custom_detour_loop "$ROOT/tests/fixtures/generators/custom-detour-loop.uci" generate_client.uc sing-box-c.json "" \
+	"Routing node loop test -> chain -> test"
 
 run_case rules "$ROOT/tests/fixtures/generators/rules.uci" generate_client.uc sing-box-c.json
 check_golden rules sing-box-c.json

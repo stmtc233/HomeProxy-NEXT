@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# A urltest that tests a routing node whose detour is that urltest again.
+# sing-box check only builds the outbounds and never starts them, so the
+# generator has to refuse it.
+
+config homeproxy 'config'
+	option proxy_mode 'redirect_tproxy'
+	option ipv6_support '0'
+	option log_level 'error'
+
+config homeproxy 'routing'
+	option default_mode 'm_rule'
+	option default_outbound_dns 'default-dns'
+
+config routing_mode 'm_rule'
+	option enabled '1'
+	option label 'Rule'
+	option default_outbound 'rn_test'
+
+config homeproxy 'infra'
+	option mixed_port '5330'
+	option dns_port '5333'
+	option redirect_port '5331'
+	option self_mark '100'
+
+config routing_node 'rn_test'
+	option enabled '1'
+	option label 'test'
+	option node 'urltest'
+	list urltest_nodes 'rn_chain'
+
+config routing_node 'rn_chain'
+	option enabled '1'
+	option label 'chain'
+	option node 'n_socks'
+	option outbound 'rn_test'
+
+config node 'n_socks'
+	option label 'socks'
+	option type 'socks'
+	option address 'i.example.com'
+	option port '1080'
+	option socks_version '5'

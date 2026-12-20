@@ -1524,12 +1524,6 @@ msgid ""
 "List of IP (v4 or v6) addresses prefixes to be assigned to the interface."
 msgstr "分配给接口的 IP（v4 或 v6）地址前缀列表。"
 
-#: htdocs/luci-static/resources/view/homeproxy/client.js:132
-#: htdocs/luci-static/resources/view/homeproxy/client.js:161
-#: htdocs/luci-static/resources/view/homeproxy/client.js:545
-msgid "List of nodes to test."
-msgstr "要测试的节点列表。"
-
 #: htdocs/luci-static/resources/view/homeproxy/node.js:1115
 #: htdocs/luci-static/resources/view/homeproxy/server.js:582
 msgid "List of supported application level protocols, in order of preference."
@@ -4387,3 +4381,7 @@ msgstr "排除关键词"
 #: htdocs/luci-static/resources/homeproxy/client/routing_node.js
 msgid "Leave out the nodes whose name matches one of these POSIX extended regular expressions."
 msgstr "去掉名称匹配其中任一 POSIX 扩展正则表达式的节点。"
+
+#: htdocs/luci-static/resources/homeproxy/client/routing_node.js
+msgid "Outbounds to test: nodes, whole subscriptions, all nodes or other routing nodes."
+msgstr "要测试的出站：节点、整个订阅、全部节点或其他路由节点。"

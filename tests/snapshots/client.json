@@ -755,19 +755,14 @@
 								"kind": "CBI.StaticList",
 								"name": "urltest_nodes",
 								"title": "URLTest nodes",
-								"description": "List of nodes to test.",
+								"description": "Outbounds to test: nodes, whole subscriptions, all nodes or other routing nodes.",
 								"depends": [
 									[
 										"node",
 										"urltest"
 									]
 								],
-								"values": [
-									[
-										"all-nodes",
-										"[All nodes]"
-									]
-								],
+								"values": [],
 								"props": {
 									"modalonly": true
 								}

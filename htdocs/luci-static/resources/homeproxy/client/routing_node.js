@@ -13,16 +13,18 @@
 'require homeproxy.client.common as common';
 'require tools.widgets as widgets';
 
-/* a selector may also pick other routing nodes and the built-in outbounds */
-function loadSelectorChoices(uciconfig, fixed, nodes) {
+/* the members a group can pick: other routing nodes and the nodes, for a selector also the built-in outbounds */
+function loadMemberChoices(uciconfig, fixed, nodes, builtin) {
 	return function(section_id) {
 		delete this.keylist;
 		delete this.vallist;
 
 		for (let i in fixed)
 			this.value(i, fixed[i]);
-		this.value('direct-out', _('Direct'));
-		this.value('block-out', _('Block'));
+		if (builtin) {
+			this.value('direct-out', _('Direct'));
+			this.value('block-out', _('Block'));
+		}
 		uci.sections(uciconfig, 'routing_node', (res) => {
 			if (res['.name'] !== section_id && res.enabled === '1')
 				this.value(res['.name'], String.format('[%s] %s', _('Routing node'), res.label || res['.name']));
@@ -36,8 +38,8 @@ function loadSelectorChoices(uciconfig, fixed, nodes) {
 	};
 }
 
-/* whether the selector members reach section_id again through nested selectors */
-function selectorLoops(uciconfig, section_id, members, seen) {
+/* whether the members reach section_id again: through the members of a group or the detour of a single node */
+function routingLoops(uciconfig, section_id, members, seen) {
 	return members.some((m) => {
 		if (m === section_id)
 			return true;
@@ -45,10 +47,11 @@ function selectorLoops(uciconfig, section_id, members, seen) {
 			return false;
 
 		let res = uci.get(uciconfig, m);
-		if (!res || res['.type'] !== 'routing_node' || res.node !== 'selector')
+		if (!res || res['.type'] !== 'routing_node')
 			return false;
 
-		return selectorLoops(uciconfig, section_id, res.selector_nodes || [], seen.concat(m));
+		let next = (res.node === 'urltest') ? res.urltest_nodes : ((res.node === 'selector') ? res.selector_nodes : res.outbound);
+		return routingLoops(uciconfig, section_id, [].concat(next || []), seen.concat(m));
 	});
 }
 
@@ -155,7 +158,7 @@ return baseclass.extend({
 							conflict = true;
 					}
 				});
-				if (conflict)
+				if (conflict || routingLoops(uciconfig, section_id, [ value ], []))
 					return _('Recursive outbound detected!');
 			}
 
@@ -165,19 +168,15 @@ return baseclass.extend({
 		so.editable = true;
 
 		so = ss.option(hp.CBIStaticList, 'urltest_nodes', _('URLTest nodes'),
-			_('List of nodes to test.'));
-		for (let i in urltest_choices)
-			so.value(i, urltest_choices[i]);
-		so.load = function(section_id) {
-			let value = this.super('load', section_id);
-			common.listMissing(this, uciconfig, section_id, value);
-			return value;
-		};
+			_('Outbounds to test: nodes, whole subscriptions, all nodes or other routing nodes.'));
+		so.load = loadMemberChoices(uciconfig, {}, urltest_choices, false);
 		so.depends('node', 'urltest');
 		so.validate = function(section_id) {
-			let value = this.section.formvalue(section_id, 'urltest_nodes');
+			let value = this.section.formvalue(section_id, 'urltest_nodes') || [];
 			if (section_id && !value.length)
 				return _('Expecting: %s').format(_('non-empty value'));
+			if (section_id && routingLoops(uciconfig, section_id, value, []))
+				return _('Recursive outbound detected!');
 
 			return true;
 		}
@@ -244,13 +243,13 @@ return baseclass.extend({
 
 		so = ss.option(hp.CBIStaticList, 'selector_nodes', _('Selector nodes'),
 			_('Outbounds to choose from: nodes, whole subscriptions, all nodes, other routing nodes, direct or block.'));
-		so.load = loadSelectorChoices(uciconfig, {}, urltest_choices);
+		so.load = loadMemberChoices(uciconfig, {}, urltest_choices, true);
 		so.depends('node', 'selector');
 		so.validate = function(section_id) {
 			let value = this.section.formvalue(section_id, 'selector_nodes') || [];
 			if (section_id && !value.length)
 				return _('Expecting: %s').format(_('non-empty value'));
-			if (section_id && selectorLoops(uciconfig, section_id, value, []))
+			if (section_id && routingLoops(uciconfig, section_id, value, []))
 				return _('Recursive outbound detected!');
 
 			return true;
@@ -259,7 +258,7 @@ return baseclass.extend({
 
 		so = ss.option(form.ListValue, 'selector_default', _('Default outbound'),
 			_('Used until another outbound is selected, the first one if empty. A selection is kept across restarts.'));
-		so.load = loadSelectorChoices(uciconfig, { '': _('Default') }, proxy_nodes);
+		so.load = loadMemberChoices(uciconfig, { '': _('Default') }, proxy_nodes, true);
 		so.depends('node', 'selector');
 		so.validate = function(section_id, value) {
 			if (section_id && value) {
