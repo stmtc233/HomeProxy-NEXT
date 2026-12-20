@@ -4,7 +4,8 @@
 # whole subscription (sub_<grouphash>), which has to expand into the nodes of
 # that group only, and a urltest and a selector over all-nodes, which stand
 # for every node. The keyword groups narrow their nodes down by name, and a
-# urltest may test other routing nodes too.
+# urltest may test other routing nodes too. Two routing nodes share a node
+# with different detours, while a group takes the node itself.
 
 config homeproxy 'config'
 	option proxy_mode 'tun'
@@ -75,6 +76,18 @@ config routing_node 'rn_off'
 	option label 'off'
 	option node 'urltest'
 	list urltest_nodes 'all-nodes'
+
+config routing_node 'rn_hy2_chain'
+	option enabled '1'
+	option label 'hy2-chain'
+	option node 'n_hy2'
+	option outbound 'rn_auto'
+
+config routing_node 'rn_hy2_plain'
+	option enabled '1'
+	option label 'hy2-plain'
+	option node 'n_hy2'
+	option bind_interface 'eth1'
 
 config routing_node 'rn_kw_none'
 	option enabled '1'

@@ -19,11 +19,12 @@ const ctx = {
 		get_all: () => null
 	},
 	node_tag: (name) => name,
+	keeps_node: () => true,
 	self_mark: '100'
 };
 const result = build(ctx);
-if (filter(result.outbounds, (o) => o.tag === 'gone' && o.type === 'block')[0] == null)
-	die('removed single node must block traffic with its original tag');
+if (filter(result.outbounds, (o) => o.tag === 'single' && o.type === 'block')[0] == null)
+	die('a routing node whose node was removed must block traffic with its own tag');
 for (let tag in ['auto', 'pick']) {
 	const group = filter(result.outbounds, (o) => o.tag === tag)[0];
 	if (group.type !== 'selector' || join(',', group.outbounds) !== 'block-out')

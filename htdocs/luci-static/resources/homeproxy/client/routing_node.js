@@ -115,7 +115,6 @@ return baseclass.extend({
 		so.value('selector', _('Selector'));
 		for (let i in proxy_nodes)
 			so.value(i, proxy_nodes[i]);
-		so.validate = L.bind(hp.validateUniqueValue, this, uciconfig, 'routing_node', 'node');
 		so.editable = true;
 
 		so = ss.option(form.ListValue, 'domain_resolver', _('Domain resolver'),
@@ -142,25 +141,8 @@ return baseclass.extend({
 			_('The tag of the upstream outbound.<br/>Other dial fields will be ignored when enabled.'));
 		common.bindSectionSelect(so, uciconfig, 'routing_node', { '': _('Direct') }, true);
 		so.validate = function(section_id, value) {
-			if (section_id && value) {
-				let node = this.section.formvalue(section_id, 'node');
-				let node_gh = uci.get(uciconfig, node, 'grouphash');
-
-				let conflict = false;
-				uci.sections(uciconfig, 'routing_node', (res) => {
-					if (res['.name'] !== section_id) {
-						let members = (res.node === 'selector') ? res.selector_nodes : res.urltest_nodes;
-						let in_group = members?.includes(node) || members?.includes('all-nodes') || (node_gh && members?.includes('sub_' + node_gh))
-							|| (res.node === 'selector' && members?.includes(section_id));
-						if (res.outbound === section_id && res['.name'] == value)
-							conflict = true;
-						else if (group_re.test(res.node) && in_group && res['.name'] == value)
-							conflict = true;
-					}
-				});
-				if (conflict || routingLoops(uciconfig, section_id, [ value ], []))
-					return _('Recursive outbound detected!');
-			}
+			if (section_id && value && routingLoops(uciconfig, section_id, [ value ], []))
+				return _('Recursive outbound detected!');
 
 			return true;
 		}

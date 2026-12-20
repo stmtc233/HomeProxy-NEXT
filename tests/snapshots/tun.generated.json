@@ -77,7 +77,7 @@
 	"endpoints": [
 		{
 			"type": "wireguard",
-			"tag": "wg",
+			"tag": "rn-wg",
 			"address": [
 				"10.0.0.2/32",
 				"fd00::2/128"
@@ -120,7 +120,7 @@
 		},
 		{
 			"type": "direct",
-			"tag": "udp-direct",
+			"tag": "rn-udp",
 			"routing_mark": 100
 		}
 	],
@@ -137,21 +137,21 @@
 				"network": "udp",
 				"clash_mode": "Rule",
 				"action": "route",
-				"outbound": "udp-direct",
+				"outbound": "rn-udp",
 				"override_address": "198.51.100.7",
 				"override_port": 4433
 			},
 			{
 				"clash_mode": "Rule",
 				"action": "route",
-				"outbound": "wg"
+				"outbound": "rn-wg"
 			}
 		],
 		"default_interface": "eth1",
 		"default_domain_resolver": {
 			"server": "default-dns"
 		},
-		"final": "wg"
+		"final": "rn-wg"
 	},
 	"services": [
 		{

@@ -29,6 +29,51 @@ export const ucinode = 'node',
 /* routing nodes whose `node` names a group they build instead of a node */
 export const GROUP_NODES = ['urltest', 'selector'];
 
+/* all-nodes stands for every node, so a group works whatever the nodes are called */
+export function expand_nodes(uci, item) {
+	const nodes = [];
+	if (item === 'all-nodes') {
+		uci.foreach(uciconfig, ucinode, (node) => push(nodes, node['.name']));
+	} else if (substr(item, 0, 4) === 'sub_') {
+		const group_hash = substr(item, 4);
+		uci.foreach(uciconfig, ucinode, (node) => {
+			if (node.grouphash === group_hash)
+				push(nodes, node['.name']);
+		});
+	} else if (uci.get(uciconfig, item) === ucinode) {
+		push(nodes, item);
+	}
+	return nodes;
+}
+
+/* POSIX extended regexes from the form; an invalid one is skipped, not fatal */
+function compile_keywords(cfg, option) {
+	const patterns = [];
+	let keywords = cfg[option];
+	if (type(keywords) === 'string')
+		keywords = [keywords];
+
+	for (let keyword in (keywords || [])) {
+		try {
+			push(patterns, regexp(keyword));
+		} catch (e) {
+			warn(sprintf("homeproxy: %s '%s' skips the invalid keyword '%s'.\n", cfg.node, cfg['.name'], keyword));
+		}
+	}
+	return patterns;
+}
+
+/* null when the group keeps every node, else whether a node name stays */
+function keyword_filter(cfg) {
+	const include = compile_keywords(cfg, 'include_keywords'),
+	      exclude = compile_keywords(cfg, 'exclude_keywords');
+	if (!length(include) && !length(exclude))
+		return null;
+
+	const hit = (patterns, name) => length(filter(patterns, (p) => match(name, p))) > 0;
+	return (name) => (!length(include) || hit(include, name)) && !hit(exclude, name);
+}
+
 /*
  * Tags follow the section label (subscription nodes have md5 section names).
  * Sections without a label keep the old 'cfg-<name>-<suffix>' form.
@@ -190,8 +235,36 @@ export function load(uci, ubus) {
 		return sections;
 	}
 
+	/* the keywords of each enabled group, compiled once */
+	const node_filters = {};
+	ctx.keeps_node = function(cfg, node) {
+		const keep = node_filters[cfg['.name']];
+		return !keep || keep(uci.get(uciconfig, node, 'label') || '');
+	};
+
+	/* only the nodes a group takes get an outbound (and a tag) of their own */
+	const member_nodes = {};
+	for (let cfg in uci_sections(uciroutingnode, (cfg) => cfg.enabled === '1' && cfg.node in GROUP_NODES)) {
+		node_filters[cfg['.name']] = keyword_filter(cfg);
+		for (let item in (((cfg.node === 'urltest') ? cfg.urltest_nodes : cfg.selector_nodes) || []))
+			for (let node in expand_nodes(uci, item))
+				if (ctx.keeps_node(cfg, node))
+					member_nodes[node] = true;
+	}
+
+	/*
+	 * Every routing node has an outbound of its own. One for a single node
+	 * whose label is still the section name the form fills in goes by the
+	 * node's label; where a group takes that node too, the routing node is
+	 * the one suffixed.
+	 */
+	const routing_nodes = map(uci_sections(uciroutingnode), (cfg) => {
+		if (!(cfg.node in GROUP_NODES) && (isEmpty(cfg.label) || cfg.label === cfg['.name']))
+			return { ...cfg, label: uci.get(uciconfig, cfg.node, 'label') };
+		return cfg;
+	});
 	const outbound_tags = build_tags(
-		[...uci_sections(ucinode), ...uci_sections(uciroutingnode, (cfg) => cfg.node in GROUP_NODES)],
+		[...uci_sections(ucinode, (cfg) => member_nodes[cfg['.name']]), ...routing_nodes],
 		['direct-out', 'block-out', 'any'],
 		'out'
 	);
@@ -230,13 +303,9 @@ export function load(uci, ubus) {
 			case 'direct-out':
 				return cfg;
 			default:
-				const node = uci.get(uciconfig, cfg, 'node');
-				if (isEmpty(node))
+				if (isEmpty(uci.get(uciconfig, cfg, 'node')))
 					die(sprintf("%s's node is missing, please check your configuration.", cfg));
-				else if (node in GROUP_NODES)
-					return ctx.node_tag(cfg);
-				else
-					return ctx.node_tag(node);
+				return ctx.node_tag(cfg);
 			}
 		}
 	};
