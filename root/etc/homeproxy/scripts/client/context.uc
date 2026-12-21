@@ -44,7 +44,7 @@ export function expand_nodes(uci, item) {
 		push(nodes, item);
 	}
 	return nodes;
-}
+};
 
 /* POSIX extended regexes from the form; an invalid one is skipped, not fatal */
 function compile_keywords(cfg, option) {
