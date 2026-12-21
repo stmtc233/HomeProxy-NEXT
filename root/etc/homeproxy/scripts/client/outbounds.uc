@@ -12,7 +12,7 @@ import {
 } from '../homeproxy.uc';
 
 import { parse_port } from './common.uc';
-import { uciconfig, ucinode, uciroutingnode } from './context.uc';
+import { uciconfig, ucinode, uciroutingnode, expand_nodes } from './context.uc';
 
 const BUILTIN_OUTBOUNDS = ['direct-out', 'block-out'];
 
@@ -152,34 +152,44 @@ function generate_outbound(ctx, node) {
 	return outbound;
 }
 
-/* all-nodes stands for every node, so a group works whatever the nodes are called */
-function expand_urltest_nodes(ctx, nodes) {
-	const uci = ctx.uci;
-	let expanded = [];
-	for (let item in (nodes || [])) {
-		if (item === 'all-nodes') {
-			uci.foreach(uciconfig, ucinode, (node) => {
-				if (!~index(expanded, node['.name']))
-					push(expanded, node['.name']);
-			});
-		} else if (substr(item, 0, 4) === 'sub_') {
-			const group_hash = substr(item, 4);
-			uci.foreach(uciconfig, ucinode, (node) => {
-				if (node.grouphash === group_hash) {
-					if (!~index(expanded, node['.name']))
-						push(expanded, node['.name']);
-				}
-			});
-		} else if (uci.get(uciconfig, item)) {
-			if (!~index(expanded, item))
-				push(expanded, item);
-		}
-	}
-	return expanded;
-}
-
 function is_routing_node(ctx, name) {
 	return ctx.uci.get_all(uciconfig, name)?.['.type'] === uciroutingnode;
+}
+
+/*
+ * The members of a group: nodes, whole subscriptions and all-nodes, other
+ * routing nodes, and the built-in outbounds where the group takes them.
+ * The keywords pick among the nodes by name, the other members stay.
+ * Returns the member tags and the nodes that need an outbound of their own.
+ */
+function resolve_members(ctx, cfg, items, with_builtin) {
+	const tags = [],
+	      nodes = [];
+	const add_tag = (tag) => {
+		if (!~index(tags, tag))
+			push(tags, tag);
+	};
+
+	for (let item in (items || [])) {
+		if (item in BUILTIN_OUTBOUNDS) {
+			if (with_builtin)
+				add_tag(item);
+		} else if (is_routing_node(ctx, item)) {
+			if (ctx.uci.get(uciconfig, item, 'enabled') === '1')
+				add_tag(ctx.get_outbound(item));
+			else
+				warn(sprintf("homeproxy: %s '%s' skips the disabled routing node '%s'.\n", cfg.node, cfg['.name'], item));
+		} else {
+			for (let node in expand_nodes(ctx.uci, item)) {
+				if (~index(nodes, node) || !ctx.keeps_node(cfg, node))
+					continue;
+				push(nodes, node);
+				add_tag(ctx.node_tag(node));
+			}
+		}
+	}
+
+	return { tags, nodes };
 }
 
 function selector_member_tag(ctx, item) {
@@ -189,60 +199,46 @@ function selector_member_tag(ctx, item) {
 	return is_routing_node(ctx, item) ? ctx.get_outbound(item) : ctx.node_tag(item);
 }
 
-/* sing-box check does not start the outbounds, so it lets a selector loop through */
-function check_selector_loop(ctx, name, path) {
-	if (name in path)
-		die(sprintf("Selector loop %s, please check your configuration.",
-			join(' -> ', map([...path, name], (n) => ctx.node_tag(n)))));
+/* the routing nodes an enabled routing node goes through: group members, or the detour of a single node */
+function routing_node_edges(ctx, cfg) {
+	if (cfg?.['.type'] !== uciroutingnode || cfg.enabled !== '1')
+		return [];
 
-	const cfg = ctx.uci.get_all(uciconfig, name);
-	if (cfg?.['.type'] !== uciroutingnode || cfg.node !== 'selector' || cfg.enabled !== '1')
-		return;
+	let items;
+	if (cfg.node === 'urltest')
+		items = cfg.urltest_nodes;
+	else if (cfg.node === 'selector')
+		items = cfg.selector_nodes;
+	else
+		items = cfg.outbound;
+	if (type(items) === 'string')
+		items = [items];
 
-	for (let item in (cfg.selector_nodes || []))
-		check_selector_loop(ctx, item, [...path, name]);
+	return filter(items || [], (item) => ctx.uci.get(uciconfig, item, 'enabled') === '1' && is_routing_node(ctx, item));
 }
 
-/*
- * A selector takes nodes and whole subscriptions like urltest, plus other
- * routing nodes and the built-in outbounds. Returns the member tags and the
- * nodes that need an outbound of their own.
- */
-function expand_selector(ctx, cfg) {
-	const tags = [],
-	      nodes = [];
-	const add_tag = (tag) => {
-		if (!~index(tags, tag))
-			push(tags, tag);
-	};
+/* sing-box check does not start the outbounds, so it lets a loop through */
+function check_routing_loop(ctx, name, path) {
+	if (name in path)
+		die(sprintf("Routing node loop %s, please check your configuration.",
+			join(' -> ', map([...path, name], (n) => ctx.uci.get(uciconfig, n, 'label') || n))));
 
-	for (let item in (cfg.selector_nodes || [])) {
-		if (item in BUILTIN_OUTBOUNDS) {
-			add_tag(item);
-		} else if (is_routing_node(ctx, item)) {
-			if (ctx.uci.get(uciconfig, item, 'enabled') === '1')
-				add_tag(ctx.get_outbound(item));
-			else
-				warn(sprintf("homeproxy: selector '%s' skips the disabled routing node '%s'.\n", cfg['.name'], item));
-		} else {
-			for (let node in expand_urltest_nodes(ctx, [item])) {
-				if (!~index(nodes, node))
-					push(nodes, node);
-				add_tag(ctx.node_tag(node));
-			}
-		}
+	for (let item in routing_node_edges(ctx, ctx.uci.get_all(uciconfig, name)))
+		check_routing_loop(ctx, item, [...path, name]);
+}
+
+/* a default outside the members would make sing-box refuse the selector */
+function selector_default(ctx, cfg, tags) {
+	if (isEmpty(cfg.selector_default))
+		return null;
+
+	const tag = selector_member_tag(ctx, cfg.selector_default);
+	if (!(tag in tags)) {
+		warn(sprintf("homeproxy: selector '%s' defaults to '%s', which is not one of its members, ignoring it.\n", cfg['.name'], tag));
+		return null;
 	}
 
-	let default_tag = null;
-	if (!isEmpty(cfg.selector_default)) {
-		default_tag = selector_member_tag(ctx, cfg.selector_default);
-		if (!(default_tag in tags)) {
-			warn(sprintf("homeproxy: selector '%s' defaults to '%s', which is not one of its members, ignoring it.\n", cfg['.name'], default_tag));
-			default_tag = null;
-		}
-	}
-
-	return { tags, nodes, default_tag };
+	return tag;
 }
 
 /* endpoints and outbounds; fills ctx.direct_overrides on the way */
@@ -262,8 +258,8 @@ export function build(ctx) {
 		}
 	];
 
-	let group_nodes = [],
-	    routing_nodes = [];
+	let group_nodes = [];
+	const single_nodes = [];
 	const add_group_nodes = (nodes) => {
 		group_nodes = [...group_nodes, ...filter(nodes, (l) => !~index(group_nodes, l))];
 	};
@@ -272,71 +268,68 @@ export function build(ctx) {
 		if (cfg.enabled !== '1')
 			return;
 
+		check_routing_loop(ctx, cfg['.name'], []);
 		if (cfg.node === 'urltest') {
-			const cfg_urltest_nodes = expand_urltest_nodes(ctx, cfg.urltest_nodes);
-			if (isEmpty(cfg_urltest_nodes)) {
-				/* Deleted subscriptions must not break startup or fall back to direct. */
+			const members = resolve_members(ctx, cfg, cfg.urltest_nodes, false);
+			if (isEmpty(members.tags)) {
+				/* Deleted subscriptions or keywords matching nothing must not break startup or fall back to direct. */
 				push(outbounds, { type: 'selector', tag: ctx.node_tag(cfg['.name']), outbounds: ['block-out'] });
 				return;
 			}
 			push(outbounds, {
 				type: 'urltest',
 				tag: ctx.node_tag(cfg['.name']),
-				outbounds: map(cfg_urltest_nodes, (k) => ctx.node_tag(k)),
+				outbounds: members.tags,
 				url: cfg.urltest_url || 'https://www.gstatic.com/generate_204',
 				interval: strToTime(cfg.urltest_interval || '180s'),
 				tolerance: strToInt(cfg.urltest_tolerance || '50'),
 				idle_timeout: strToTime(cfg.urltest_idle_timeout || '1800s'),
 				interrupt_exist_connections: strToBool(cfg.urltest_interrupt_exist_connections)
 			});
-			add_group_nodes(cfg_urltest_nodes);
+			add_group_nodes(members.nodes);
 		} else if (cfg.node === 'selector') {
-			check_selector_loop(ctx, cfg['.name'], []);
-			const members = expand_selector(ctx, cfg);
+			const members = resolve_members(ctx, cfg, cfg.selector_nodes, true);
 			push(outbounds, {
 				type: 'selector',
 				tag: ctx.node_tag(cfg['.name']),
 				outbounds: isEmpty(members.tags) ? ['block-out'] : members.tags,
-				default: members.default_tag,
+				default: selector_default(ctx, cfg, members.tags),
 				interrupt_exist_connections: strToBool(cfg.selector_interrupt_exist_connections)
 			});
 			add_group_nodes(members.nodes);
 		} else {
-			const outbound = uci.get_all(uciconfig, cfg.node);
-			if (!outbound || outbound['.type'] !== ucinode) {
+			const tag = ctx.node_tag(cfg['.name']);
+			const node = uci.get_all(uciconfig, cfg.node);
+			if (!node || node['.type'] !== ucinode) {
 				warn(sprintf("homeproxy: routing node '%s' references a removed node, blocking traffic.\n", cfg['.name']));
-				push(outbounds, { type: 'block', tag: ctx.node_tag(cfg.node) });
+				push(outbounds, { type: 'block', tag: tag });
 				return;
 			}
-			if (outbound.type === 'wireguard') {
-				push(endpoints, generate_endpoint(ctx, outbound));
-				endpoints[length(endpoints)-1].bind_interface = cfg.bind_interface;
-				endpoints[length(endpoints)-1].detour = ctx.get_outbound(cfg.outbound);
-				if (cfg.domain_resolver)
-					endpoints[length(endpoints)-1].domain_resolver = {
-						server: ctx.get_resolver(cfg.domain_resolver),
-						strategy: cfg.domain_strategy
-					};
-			} else {
-				push(outbounds, generate_outbound(ctx, outbound));
-				outbounds[length(outbounds)-1].bind_interface = cfg.bind_interface;
-				outbounds[length(outbounds)-1].detour = ctx.get_outbound(cfg.outbound);
-				if (cfg.domain_resolver)
-					outbounds[length(outbounds)-1].domain_resolver = {
-						server: ctx.get_resolver(cfg.domain_resolver),
-						strategy: cfg.domain_strategy
-					};
-			}
-			push(routing_nodes, cfg.node);
+
+			const outbound = (node.type === 'wireguard') ? generate_endpoint(ctx, node) : generate_outbound(ctx, node);
+			outbound.tag = tag;
+			outbound.bind_interface = cfg.bind_interface;
+			outbound.detour = ctx.get_outbound(cfg.outbound);
+			if (cfg.domain_resolver)
+				outbound.domain_resolver = {
+					server: ctx.get_resolver(cfg.domain_resolver),
+					strategy: cfg.domain_strategy
+				};
+			push((node.type === 'wireguard') ? endpoints : outbounds, outbound);
+			push(single_nodes, cfg.node);
 		}
 	});
 
-	for (let i in filter(group_nodes, (l) => !~index(routing_nodes, l))) {
+	/* group members are the nodes themselves, without the dial fields of a routing node */
+	for (let i in group_nodes) {
 		const group_node = uci.get_all(uciconfig, i) || {};
-		if (group_node.type === 'wireguard')
+		if (group_node.type === 'wireguard') {
+			if (i in single_nodes)
+				warn(sprintf("homeproxy: WireGuard node '%s' is both a routing node and a group member, its peer sees two endpoints with the same key.\n", group_node.label || i));
 			push(endpoints, generate_endpoint(ctx, group_node));
-		else
+		} else {
 			push(outbounds, generate_outbound(ctx, group_node));
+		}
 	}
 
 	return {

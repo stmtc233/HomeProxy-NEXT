@@ -31,7 +31,7 @@
 					"enabled": true,
 					"server_name": "cloudflare-dns.com"
 				},
-				"detour": "wg"
+				"detour": "rn-wg"
 			},
 			{
 				"tag": "ds-hosts",
@@ -129,7 +129,7 @@
 	"endpoints": [
 		{
 			"type": "wireguard",
-			"tag": "wg",
+			"tag": "rn-wg",
 			"address": [
 				"10.0.0.2/32"
 			],
@@ -148,7 +148,7 @@
 			],
 			"system": false,
 			"bind_interface": "eth2",
-			"detour": "ss",
+			"detour": "rn-proxy",
 			"domain_resolver": {
 				"server": "ds-doh",
 				"strategy": "ipv4_only"
@@ -167,7 +167,7 @@
 		},
 		{
 			"type": "shadowsocks",
-			"tag": "ss",
+			"tag": "rn-proxy",
 			"routing_mark": 100,
 			"server": "ss.example.com",
 			"server_port": 8388,
@@ -183,11 +183,11 @@
 			"type": "selector",
 			"tag": "rn-select",
 			"outbounds": [
-				"wg",
+				"rn-wg",
 				"ss2",
 				"direct-out"
 			],
-			"default": "wg",
+			"default": "rn-wg",
 			"interrupt_exist_connections": true
 		},
 		{
@@ -229,7 +229,7 @@
 				],
 				"clash_mode": "Rule",
 				"action": "route",
-				"outbound": "wg"
+				"outbound": "rn-wg"
 			},
 			{
 				"domain_suffix": [
@@ -259,7 +259,7 @@
 			{
 				"clash_mode": "Rule",
 				"action": "route",
-				"outbound": "ss"
+				"outbound": "rn-proxy"
 			},
 			{
 				"domain_suffix": [
@@ -271,7 +271,7 @@
 			{
 				"clash_mode": "RuleAllowAds",
 				"action": "route",
-				"outbound": "ss"
+				"outbound": "rn-proxy"
 			},
 			{
 				"clash_mode": "Global",
@@ -291,7 +291,7 @@
 				"format": "binary",
 				"url": "https://example.com/remote.srs",
 				"update_interval": "12h",
-				"http_client": "hp-wg",
+				"http_client": "hp-rn-wg",
 				"initial_path": "/etc/homeproxy/ruleset/remote.srs"
 			}
 		],
@@ -300,7 +300,7 @@
 			"server": "ds-doh"
 		},
 		"find_neighbor": true,
-		"final": "ss"
+		"final": "rn-proxy"
 	},
 	"services": [
 		{
@@ -315,8 +315,8 @@
 	],
 	"http_clients": [
 		{
-			"tag": "hp-wg",
-			"detour": "wg"
+			"tag": "hp-rn-wg",
+			"detour": "rn-wg"
 		}
 	],
 	"experimental": {

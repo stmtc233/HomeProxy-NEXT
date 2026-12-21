@@ -154,6 +154,16 @@ assert_group "client-sub: a subscription expands to its own nodes" auto outbound
 assert_group "client-sub: all-nodes expands to every node in order" all outbounds "$ALL_NODES"
 assert_group "client-sub: a selector takes all-nodes next to other members" pick outbounds "all,$ALL_NODES,direct-out"
 assert_group "client-sub: a node reached through all-nodes can be the default" pick default "http"
+assert_group "client-sub: include and exclude keywords pick nodes by name, an invalid one is skipped" kw outbounds "vless-reality-ws,socks"
+assert_group "client-sub: exclude keywords leave the other members alone" kw-pick outbounds "ss,all,direct-out"
+assert_group "client-sub: a default filtered out by the keywords is ignored" kw-pick default ""
+assert_group "client-sub: keywords matching nothing block the group" kw-none outbounds "block-out"
+assert_group "client-sub: a urltest tests enabled routing nodes next to nodes, not direct" nest outbounds "auto,pick,http"
+assert_group "client-sub: a routing node has an outbound of its own, with its detour" hy2-chain detour "auto"
+assert_group "client-sub: another routing node of the same node keeps its own dial fields" hy2-plain bind_interface "eth1"
+assert_group "client-sub: ... and no detour" hy2-plain detour ""
+assert_group "client-sub: a group takes the node itself, without a routing node's detour" hy2 detour ""
+assert_group "client-sub: ... nor its bind interface" hy2 bind_interface ""
 
 run_case custom "$ROOT/tests/fixtures/generators/custom.uci" generate_client.uc sing-box-c.json
 run_case custom_no_default "$ROOT/tests/fixtures/generators/custom-no-default-outbound.uci" generate_client.uc sing-box-c.json
@@ -191,7 +201,9 @@ assert_json "custom/labels: a duplicate label is suffixed" '"tag": "🇭🇰 香
 assert_json "custom/labels: a label equal to a built-in tag is suffixed" '"tag": "direct-out #2"'
 assert_json "custom/labels: a node without label keeps the section name" '"tag": "cfg-n_nolabel-out"'
 assert_json "custom/labels: the urltest group is tagged by its label" '"tag": "🚀 自动选择"'
-assert_json "custom/labels: a routing rule points at the node label" '"outbound": "🇭🇰 香港 01"'
+assert_json "custom/labels: a routing rule points at the routing node label" '"outbound": "HK"'
+assert_json "custom/labels: a single routing node with the form's label goes by the node label" '"tag": "solo"'
+assert_json "custom/labels: a routing node without label is suffixed after the group members" '"tag": "🇭🇰 香港 01 #3"'
 assert_json "custom/labels: a DNS server is tagged by its label" '"tag": "🌐 谷歌 DNS ✈️"'
 assert_json "custom/labels: a DNS label equal to a built-in tag is suffixed" '"tag": "default-dns #2"'
 assert_json "custom/labels: a DNS server without label keeps the section name" '"tag": "cfg-ds_nolabel-dns"'
@@ -200,7 +212,9 @@ assert_json "custom/labels: extra rule-set tags are kept verbatim" '"geosite"$'
 assert_json "custom/labels: a rule-set label clashing with an extra tag is suffixed" '"tag": "geosite #2"'
 
 run_case custom_selector_loop "$ROOT/tests/fixtures/generators/custom-selector-loop.uci" generate_client.uc sing-box-c.json "" \
-	"Selector loop sel-a -> sel-b -> sel-a"
+	"Routing node loop sel-a -> sel-b -> sel-a"
+run_case custom_detour_loop "$ROOT/tests/fixtures/generators/custom-detour-loop.uci" generate_client.uc sing-box-c.json "" \
+	"Routing node loop test -> chain -> test"
 
 run_case rules "$ROOT/tests/fixtures/generators/rules.uci" generate_client.uc sing-box-c.json
 check_golden rules sing-box-c.json

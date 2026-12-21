@@ -13,16 +13,18 @@
 'require homeproxy.client.common as common';
 'require tools.widgets as widgets';
 
-/* a selector may also pick other routing nodes and the built-in outbounds */
-function loadSelectorChoices(uciconfig, fixed, nodes) {
+/* the members a group can pick: other routing nodes and the nodes, for a selector also the built-in outbounds */
+function loadMemberChoices(uciconfig, fixed, nodes, builtin) {
 	return function(section_id) {
 		delete this.keylist;
 		delete this.vallist;
 
 		for (let i in fixed)
 			this.value(i, fixed[i]);
-		this.value('direct-out', _('Direct'));
-		this.value('block-out', _('Block'));
+		if (builtin) {
+			this.value('direct-out', _('Direct'));
+			this.value('block-out', _('Block'));
+		}
 		uci.sections(uciconfig, 'routing_node', (res) => {
 			if (res['.name'] !== section_id && res.enabled === '1')
 				this.value(res['.name'], String.format('[%s] %s', _('Routing node'), res.label || res['.name']));
@@ -36,8 +38,8 @@ function loadSelectorChoices(uciconfig, fixed, nodes) {
 	};
 }
 
-/* whether the selector members reach section_id again through nested selectors */
-function selectorLoops(uciconfig, section_id, members, seen) {
+/* whether the members reach section_id again: through the members of a group or the detour of a single node */
+function routingLoops(uciconfig, section_id, members, seen) {
 	return members.some((m) => {
 		if (m === section_id)
 			return true;
@@ -45,11 +47,38 @@ function selectorLoops(uciconfig, section_id, members, seen) {
 			return false;
 
 		let res = uci.get(uciconfig, m);
-		if (!res || res['.type'] !== 'routing_node' || res.node !== 'selector')
+		if (!res || res['.type'] !== 'routing_node')
 			return false;
 
-		return selectorLoops(uciconfig, section_id, res.selector_nodes || [], seen.concat(m));
+		let next = (res.node === 'urltest') ? res.urltest_nodes : ((res.node === 'selector') ? res.selector_nodes : res.outbound);
+		return routingLoops(uciconfig, section_id, [].concat(next || []), seen.concat(m));
 	});
+}
+
+/* whether a node name passes the group's keywords; JS RegExp stands in for the POSIX regexes of the backend */
+function keywordsKeep(section, section_id, name) {
+	const hit = (list) => (list || []).some((k) => {
+		try {
+			return new RegExp(k).test(name);
+		} catch (e) {
+			return false;
+		}
+	});
+	const include = section.formvalue(section_id, 'include_keywords') || [];
+
+	return (!include.length || hit(include)) && !hit(section.formvalue(section_id, 'exclude_keywords'));
+}
+
+function validateKeyword(section_id, value) {
+	if (section_id && value) {
+		try {
+			new RegExp(value);
+		} catch (e) {
+			return _('Expecting: %s').format(_('valid regular expression'));
+		}
+	}
+
+	return true;
 }
 
 return baseclass.extend({
@@ -86,7 +115,6 @@ return baseclass.extend({
 		so.value('selector', _('Selector'));
 		for (let i in proxy_nodes)
 			so.value(i, proxy_nodes[i]);
-		so.validate = L.bind(hp.validateUniqueValue, this, uciconfig, 'routing_node', 'node');
 		so.editable = true;
 
 		so = ss.option(form.ListValue, 'domain_resolver', _('Domain resolver'),
@@ -113,25 +141,8 @@ return baseclass.extend({
 			_('The tag of the upstream outbound.<br/>Other dial fields will be ignored when enabled.'));
 		common.bindSectionSelect(so, uciconfig, 'routing_node', { '': _('Direct') }, true);
 		so.validate = function(section_id, value) {
-			if (section_id && value) {
-				let node = this.section.formvalue(section_id, 'node');
-				let node_gh = uci.get(uciconfig, node, 'grouphash');
-
-				let conflict = false;
-				uci.sections(uciconfig, 'routing_node', (res) => {
-					if (res['.name'] !== section_id) {
-						let members = (res.node === 'selector') ? res.selector_nodes : res.urltest_nodes;
-						let in_group = members?.includes(node) || members?.includes('all-nodes') || (node_gh && members?.includes('sub_' + node_gh))
-							|| (res.node === 'selector' && members?.includes(section_id));
-						if (res.outbound === section_id && res['.name'] == value)
-							conflict = true;
-						else if (group_re.test(res.node) && in_group && res['.name'] == value)
-							conflict = true;
-					}
-				});
-				if (conflict)
-					return _('Recursive outbound detected!');
-			}
+			if (section_id && value && routingLoops(uciconfig, section_id, [ value ], []))
+				return _('Recursive outbound detected!');
 
 			return true;
 		}
@@ -139,19 +150,15 @@ return baseclass.extend({
 		so.editable = true;
 
 		so = ss.option(hp.CBIStaticList, 'urltest_nodes', _('URLTest nodes'),
-			_('List of nodes to test.'));
-		for (let i in urltest_choices)
-			so.value(i, urltest_choices[i]);
-		so.load = function(section_id) {
-			let value = this.super('load', section_id);
-			common.listMissing(this, uciconfig, section_id, value);
-			return value;
-		};
+			_('Outbounds to test: nodes, whole subscriptions, all nodes or other routing nodes.'));
+		so.load = loadMemberChoices(uciconfig, {}, urltest_choices, false);
 		so.depends('node', 'urltest');
 		so.validate = function(section_id) {
-			let value = this.section.formvalue(section_id, 'urltest_nodes');
+			let value = this.section.formvalue(section_id, 'urltest_nodes') || [];
 			if (section_id && !value.length)
 				return _('Expecting: %s').format(_('non-empty value'));
+			if (section_id && routingLoops(uciconfig, section_id, value, []))
+				return _('Recursive outbound detected!');
 
 			return true;
 		}
@@ -218,13 +225,13 @@ return baseclass.extend({
 
 		so = ss.option(hp.CBIStaticList, 'selector_nodes', _('Selector nodes'),
 			_('Outbounds to choose from: nodes, whole subscriptions, all nodes, other routing nodes, direct or block.'));
-		so.load = loadSelectorChoices(uciconfig, {}, urltest_choices);
+		so.load = loadMemberChoices(uciconfig, {}, urltest_choices, true);
 		so.depends('node', 'selector');
 		so.validate = function(section_id) {
 			let value = this.section.formvalue(section_id, 'selector_nodes') || [];
 			if (section_id && !value.length)
 				return _('Expecting: %s').format(_('non-empty value'));
-			if (section_id && selectorLoops(uciconfig, section_id, value, []))
+			if (section_id && routingLoops(uciconfig, section_id, value, []))
 				return _('Recursive outbound detected!');
 
 			return true;
@@ -233,7 +240,7 @@ return baseclass.extend({
 
 		so = ss.option(form.ListValue, 'selector_default', _('Default outbound'),
 			_('Used until another outbound is selected, the first one if empty. A selection is kept across restarts.'));
-		so.load = loadSelectorChoices(uciconfig, { '': _('Default') }, proxy_nodes);
+		so.load = loadMemberChoices(uciconfig, { '': _('Default') }, proxy_nodes, true);
 		so.depends('node', 'selector');
 		so.validate = function(section_id, value) {
 			if (section_id && value) {
@@ -243,6 +250,8 @@ return baseclass.extend({
 				if (!members.includes(value) && !(is_node && members.includes('all-nodes'))
 				    && !(node_gh && members.includes('sub_' + node_gh)))
 					return _('Expecting: %s').format(_('one of the selector nodes'));
+				if (is_node && !keywordsKeep(this.section, section_id, uci.get(uciconfig, value, 'label') || ''))
+					return _('This node is left out by the keywords.');
 			}
 
 			return true;
@@ -251,6 +260,22 @@ return baseclass.extend({
 
 		so = ss.option(form.Flag, 'selector_interrupt_exist_connections', _('Interrupt existing connections'),
 			_('Interrupt existing connections when the selected outbound has changed.'));
+		so.depends('node', 'selector');
+		so.modalonly = true;
+
+		so = ss.option(form.DynamicList, 'include_keywords', _('Include keywords'),
+			_('Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node.') +
+			'<br/>' +
+			_('Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered.'));
+		so.validate = validateKeyword;
+		so.depends('node', 'urltest');
+		so.depends('node', 'selector');
+		so.modalonly = true;
+
+		so = ss.option(form.DynamicList, 'exclude_keywords', _('Exclude keywords'),
+			_('Leave out the nodes whose name matches one of these POSIX extended regular expressions.'));
+		so.validate = validateKeyword;
+		so.depends('node', 'urltest');
 		so.depends('node', 'selector');
 		so.modalonly = true;
 	}

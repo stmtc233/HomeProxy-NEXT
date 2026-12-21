@@ -3,7 +3,9 @@
 # Regression fixture for generate_client.uc: a urltest routing node over a
 # whole subscription (sub_<grouphash>), which has to expand into the nodes of
 # that group only, and a urltest and a selector over all-nodes, which stand
-# for every node.
+# for every node. The keyword groups narrow their nodes down by name, and a
+# urltest may test other routing nodes too. Two routing nodes share a node
+# with different detours, while a group takes the node itself.
 
 config homeproxy 'config'
 	option proxy_mode 'tun'
@@ -38,6 +40,61 @@ config routing_node 'rn_pick'
 	list selector_nodes 'all-nodes'
 	list selector_nodes 'direct-out'
 	option selector_default 'n_http'
+
+config routing_node 'rn_kw'
+	option enabled '1'
+	option label 'kw'
+	option node 'urltest'
+	list urltest_nodes 'all-nodes'
+	list include_keywords '^v'
+	list include_keywords 'socks'
+	list include_keywords '('
+	list exclude_keywords 'http'
+
+config routing_node 'rn_kw_pick'
+	option enabled '1'
+	option label 'kw-pick'
+	option node 'selector'
+	list selector_nodes 'sub_testgroup'
+	list selector_nodes 'rn_all'
+	list selector_nodes 'direct-out'
+	list exclude_keywords 'any'
+	option selector_default 'n_anytls'
+
+config routing_node 'rn_nest'
+	option enabled '1'
+	option label 'nest'
+	option node 'urltest'
+	list urltest_nodes 'rn_auto'
+	list urltest_nodes 'rn_pick'
+	list urltest_nodes 'rn_off'
+	list urltest_nodes 'n_http'
+	list urltest_nodes 'direct-out'
+
+config routing_node 'rn_off'
+	option enabled '0'
+	option label 'off'
+	option node 'urltest'
+	list urltest_nodes 'all-nodes'
+
+config routing_node 'rn_hy2_chain'
+	option enabled '1'
+	option label 'hy2-chain'
+	option node 'n_hy2'
+	option outbound 'rn_auto'
+
+config routing_node 'rn_hy2_plain'
+	option enabled '1'
+	option label 'hy2-plain'
+	option node 'n_hy2'
+	option bind_interface 'eth1'
+
+config routing_node 'rn_kw_none'
+	option enabled '1'
+	option label 'kw-none'
+	option node 'urltest'
+	list urltest_nodes 'all-nodes'
+	list include_keywords 'nomatch'
 
 config homeproxy 'infra'
 	option mixed_port '5330'

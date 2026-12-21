@@ -755,19 +755,14 @@
 								"kind": "CBI.StaticList",
 								"name": "urltest_nodes",
 								"title": "URLTest nodes",
-								"description": "List of nodes to test.",
+								"description": "Outbounds to test: nodes, whole subscriptions, all nodes or other routing nodes.",
 								"depends": [
 									[
 										"node",
 										"urltest"
 									]
 								],
-								"values": [
-									[
-										"all-nodes",
-										"[All nodes]"
-									]
-								],
+								"values": [],
 								"props": {
 									"modalonly": true
 								}
@@ -901,6 +896,46 @@
 								"title": "Interrupt existing connections",
 								"description": "Interrupt existing connections when the selected outbound has changed.",
 								"depends": [
+									[
+										"node",
+										"selector"
+									]
+								],
+								"values": [],
+								"props": {
+									"modalonly": true
+								}
+							},
+							{
+								"kind": "DynamicList",
+								"name": "include_keywords",
+								"title": "Include keywords",
+								"description": "Keep only the nodes whose name matches one of these POSIX extended regular expressions; empty keeps every node.<br/>Applies to nodes picked one by one, by subscription or as all nodes, also to those a later subscription update adds. Routing nodes, direct and block are not filtered.",
+								"depends": [
+									[
+										"node",
+										"urltest"
+									],
+									[
+										"node",
+										"selector"
+									]
+								],
+								"values": [],
+								"props": {
+									"modalonly": true
+								}
+							},
+							{
+								"kind": "DynamicList",
+								"name": "exclude_keywords",
+								"title": "Exclude keywords",
+								"description": "Leave out the nodes whose name matches one of these POSIX extended regular expressions.",
+								"depends": [
+									[
+										"node",
+										"urltest"
+									],
 									[
 										"node",
 										"selector"
