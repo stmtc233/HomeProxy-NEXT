@@ -3,7 +3,7 @@
 HomeProxy NEXT 的版本号沿用 `27.919.1.14-rN`（`Makefile` 中的 `PKG_VERSION` / `PKG_RELEASE`）。
 较新的条目在上；r14 之前的内容整理自原 README。
 
-## 未发布
+## r42
 
 | 领域 | 变更 |
 | --- | --- |
