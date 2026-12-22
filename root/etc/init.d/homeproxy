@@ -552,6 +552,8 @@ dashboard_prepare() {
 	[ -f "$DASHBOARD_DIR/web/index.html" ] && return 0
 
 	mkdir -p "$DASHBOARD_DIR" || return 1
+	# a link to the files of the dashboard package dangles once that is replaced
+	[ -e "$DASHBOARD_DIR/web" ] || rm -f "$DASHBOARD_DIR/web"
 
 	if [ -f "$HP_DIR/dashboard/web/index.html" ]; then
 		ln -sfn "$HP_DIR/dashboard/web" "$DASHBOARD_DIR/web"

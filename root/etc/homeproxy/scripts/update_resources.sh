@@ -247,7 +247,12 @@ update_dashboard() {
 	# readable for sing-box too: unzip keeps the modes stored in the archive
 	chmod -R a+rX "$root"
 	rm -rf "$DASHBOARD_DIR/web.old"
-	[ ! -e "$web" ] || mv -f "$web" "$DASHBOARD_DIR/web.old"
+	if [ -e "$web" ]; then
+		mv -f "$web" "$DASHBOARD_DIR/web.old"
+	else
+		# a link to the files of the dashboard package dangles once that is replaced
+		rm -f "$web"
+	fi
 	if ! mv -f "$root" "$web"; then
 		[ -e "$web" ] || mv -f "$DASHBOARD_DIR/web.old" "$web"
 		rm -rf "$new"
