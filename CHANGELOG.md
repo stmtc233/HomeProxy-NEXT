@@ -3,6 +3,12 @@
 HomeProxy NEXT 的版本号沿用 `27.919.1.14-rN`（`Makefile` 中的 `PKG_VERSION` / `PKG_RELEASE`）。
 较新的条目在上；r14 之前的内容整理自原 README。
 
+## 未发布
+
+| 领域 | 变更 |
+| --- | --- |
+| **Dashboard** | 修复 `/var/run/homeproxy/dashboard` 权限为 `0700` 时 sing-box 读不到面板文件、客户端反复崩溃（`read dashboard directory: permission denied`）：服务启动和更新面板时都会修正目录权限，已存在的目录也会处理 |
+
 ## r42
 
 | 领域 | 变更 |

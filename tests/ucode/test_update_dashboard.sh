@@ -89,10 +89,12 @@ check() {
 
 state() { [ "$(echo "$STATUS" | jsonfilter -e '@.state')" = "$1" ] && [ "$(echo "$STATUS" | jsonfilter -e '@.error')" = "${2:-}" ]; }
 
+mkdir -m 0700 "$RUN/dashboard"
 run_update github.zip
 check "a GitHub archive is installed" '[ $RC -eq 0 ] && [ "$(cat "$WEB/index.html")" = "<html>v1</html>" ] && [ -f "$WEB/assets/app.js" ]'
 check "its top-level directory is dropped" '[ ! -e "$WEB/dash-gh-pages" ]'
 check "the files are readable for sing-box" '[ "$(ls -l "$WEB/index.html" | cut -c1-10)" = "-rw-r--r--" ] && [ "$(ls -ld "$WEB/assets" | cut -c1-10)" = "drwxr-xr-x" ]'
+check "a private dashboard directory is opened up for sing-box" '[ "$(ls -ld "$RUN/dashboard" | cut -c1-10)" = "drwxr-xr-x" ]'
 check "the status says done with the download time" 'state done && [ -n "$(echo "$STATUS" | jsonfilter -e "@.updated")" ]'
 check "nothing is left behind" '[ "$(ls "$RUN/dashboard" | sort | tr "\n" " ")" = "archive.time archive.ver web " ]'
 check "the version line holds the URL" '[ "$(cut -d " " -f2- "$RUN/dashboard/archive.ver")" = "https://example.com/github.zip" ]'
