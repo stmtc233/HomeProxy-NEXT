@@ -150,6 +150,9 @@ sh "$ROOT/tests/ucode/test_rpcd_dashboard.sh" "$ROOT" "$WORK/rpcd_dashboard" || 
 echo "== dashboard download =="
 sh "$ROOT/tests/ucode/test_update_dashboard.sh" "$ROOT" "$WORK/update_dashboard" || FAILED=1
 
+echo "== dashboard directory at start =="
+sh "$ROOT/tests/ucode/test_dashboard_prepare.sh" "$ROOT" "$WORK/dashboard_prepare" || FAILED=1
+
 echo "== empty subscription groups =="
 sh "$ROOT/tests/ucode/test_empty_groups.sh" "$ROOT" "$WORK/empty_groups" || FAILED=1
 

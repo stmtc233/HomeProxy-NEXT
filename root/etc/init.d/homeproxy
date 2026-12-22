@@ -581,6 +581,14 @@ dashboard_prepare() {
 	EOF
 }
 
+# sing-box runs as its own user and exits when it cannot read the directory. The
+# modes depend on the umask of whoever created it, and an existing one is reused.
+dashboard_readable() {
+	chmod a+rx "$DASHBOARD_DIR" || return 1
+	# a link leads to the files of the package, which are installed readable
+	[ -L "$DASHBOARD_DIR/web" ] || chmod -R a+rX "$DASHBOARD_DIR/web"
+}
+
 # Files and directories the jailed sing-box (user sing-box) reads or writes.
 prepare_runtime_files() {
 	local client_mode="$1" server_enabled="$2" dashboard="$3"
@@ -604,6 +612,7 @@ prepare_runtime_files() {
 	[ -f "$HP_DIR/dashboard/web/index.html" ] || rm -rf "$HP_DIR/dashboard"
 	if [ "$dashboard" = "1" ] && [ "$client_mode" != "nil" ]; then
 		dashboard_prepare || log "Warning: failed to prepare ${DASHBOARD_DIR}."
+		dashboard_readable || log "Warning: failed to make ${DASHBOARD_DIR} readable for sing-box."
 		local dashboard_url
 		config_get dashboard_url "config" "dashboard_url" "$HP_DEFAULT_DASHBOARD_URL"
 		[ -n "$dashboard_url" ] || dashboard_url="$HP_DEFAULT_DASHBOARD_URL"

@@ -184,6 +184,8 @@ update_dashboard() {
 	fi
 
 	mkdir -p "$DASHBOARD_DIR"
+	# sing-box runs as its own user, whatever the umask of the caller is
+	chmod a+rx "$DASHBOARD_DIR"
 	dashboard_state running
 
 	local attempts=1 waited=0
@@ -242,7 +244,7 @@ update_dashboard() {
 		return 1
 	fi
 
-	# sing-box runs as its own user; unzip keeps the modes stored in the archive
+	# readable for sing-box too: unzip keeps the modes stored in the archive
 	chmod -R a+rX "$root"
 	rm -rf "$DASHBOARD_DIR/web.old"
 	[ ! -e "$web" ] || mv -f "$web" "$DASHBOARD_DIR/web.old"
