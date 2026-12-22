@@ -128,4 +128,11 @@ check "at boot a failed download is tried three times" '[ $RC -eq 1 ] && [ "$(wc
 run_update github.zip "" 0 boot
 check "at boot the archive is installed too" '[ $RC -eq 0 ] && [ "$(cat "$WEB/index.html")" = "<html>v1</html>" ] && state done'
 
+rm -rf "$WEB"
+ln -s "$WORK/removed/web" "$WEB"
+run_update github.zip
+check "a dangling link to removed bundled files is replaced" \
+	'[ $RC -eq 0 ] && [ ! -L "$WEB" ] && [ "$(cat "$WEB/index.html")" = "<html>v1</html>" ] && state done'
+check "and nothing is left behind" '[ "$(ls "$RUN/dashboard" | sort | tr "\n" " ")" = "archive.time archive.ver web " ]'
+
 exit $FAILED

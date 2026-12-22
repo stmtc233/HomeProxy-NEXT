@@ -66,4 +66,8 @@ check "the bundled files are linked and readable" 'prepare && [ -L "$WEB" ] && s
 chmod 0700 "$DASHBOARD_DIR"
 check "an existing directory with the link is made readable" 'prepare && [ -L "$WEB" ] && served_readable'
 
+rm -rf "$HP_DIR/dashboard"
+check "a link left dangling by the removed bundled files gives way to the placeholder page" \
+	'prepare && [ ! -L "$WEB" ] && served_readable && grep -q "not downloaded yet" "$WEB/index.html" && [ ! -e "$DASHBOARD_DIR/archive.ver" ]'
+
 exit $FAILED
